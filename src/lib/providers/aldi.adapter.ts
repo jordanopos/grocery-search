@@ -8,12 +8,13 @@ export class AldiAdapter extends ScrapingProviderAdapter {
     name: "ALDI",
     brandColor: "#00005F",
     baseUrl: "https://www.aldi.us",
-    strategy: "http",
+    strategy: "http+browser",
     supportsZipCode: false,
     minRequestIntervalMs: 3_000,
     notes:
       "The original /results?q= pattern now returns 404. ALDI's US store runs on the Instacart " +
-      "storefront platform; search lives at /store/aldi/s?k= with product data in embedded Apollo JSON. " +
+      "storefront platform; search lives at /store/aldi/s?k=. The page loads over plain HTTP but search " +
+      "results are fetched client-side (not in the embedded Apollo JSON), so they need the browser fallback. " +
       "robots.txt disallows all paths for generic crawlers.",
   };
 

@@ -53,7 +53,7 @@ Kroger uses its official API instead (prices for the store nearest the ZIP, no A
 |---|---|---|---|
 | Walmart | 200, server-rendered | `__NEXT_DATA__`, includes prices | `Disallow: /search` |
 | Kroger | inconsistent: 403 Akamai "Access Denied" or 200 with server-rendered text | page text (AI reads it) | robots.txt returns 403, which RFC 9309 treats as "no restrictions". **Official API recommended** |
-| ALDI | spec URL `/results?q=` returns 404. `/store/aldi/s?k=` returns 200 | Apollo JSON (Instacart platform) | `Disallow: /` |
+| ALDI | spec URL `/results?q=` returns 404. `/store/aldi/s?k=` returns 200 | results load client-side: needs browser fallback | `Disallow: /` |
 | Target | 200, but products are rendered client-side | needs browser fallback | `Disallow: /s?` |
 | DoorDash | 403 Cloudflare managed challenge | — | robots.txt also behind challenge |
 | Instacart | 200 | URL-encoded Apollo JSON with prices | `Disallow: /` |

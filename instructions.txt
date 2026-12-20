@@ -1,0 +1,525 @@
+# Build a Multi-Store Grocery Price Comparison Application
+
+Act as a senior full-stack engineer, software architect, and UI/UX designer. Build a production-quality grocery price comparison application using the **latest stable version of Next.js**, with a clean, modern, responsive interface.
+
+I want a working application, not just a prototype or static UI.
+
+## 1. Product Overview
+
+Build an application that allows users to search for grocery products and compare prices across six providers:
+
+1. Walmart
+2. Kroger
+3. ALDI
+4. Target
+5. DoorDash
+6. Instacart
+
+For example, a user searches for:
+
+- Chobani Greek Yogurt
+- Ground beef
+- Eggs
+- Chicken breast
+- Milk
+
+The application retrieves relevant product listings from all six providers, extracts the product information, normalizes the data into a consistent format, and displays the results in a comparison interface.
+
+The primary goal is to help users quickly identify where they can purchase a particular product at the best price.
+
+## 2. Technology Stack
+
+Use the latest stable versions of:
+
+- Next.js (App Router)
+- React
+- TypeScript
+- Tailwind CSS
+- shadcn/ui for UI components
+- PostgreSQL for persistent storage
+- Prisma ORM
+- Zod for schema validation
+- OpenAI API or Anthropic Claude API for structured data extraction
+
+Use a maintainable architecture with clear separation between the frontend, backend, scraping services, and AI extraction layer.
+
+Do not use outdated Next.js conventions or Pages Router.
+
+## 3. Product Search Workflow
+
+The main user journey should be:
+
+1. The user opens the application.
+2. The user enters a product name in a search field.
+3. The user clicks Search.
+4. The application initiates searches across all six providers.
+5. The application retrieves the relevant product pages or search results.
+6. The application extracts product information.
+7. The application normalizes the results into a consistent JSON structure.
+8. The frontend displays a comparison of the products.
+
+The application should also support a configurable ZIP code for localized pricing and store availability.
+
+Use ZIP code `53211` as the initial default.
+
+## 4. Provider Search URL Generation
+
+Create a centralized provider configuration system.
+
+Each provider should define:
+
+- Provider name
+- Base search URL
+- Search URL builder
+- URL encoding logic
+- Location or ZIP code handling
+- Scraping strategy
+- Provider-specific configuration
+
+When a user searches for a product, dynamically construct the search URL for each provider using properly URL-encoded search terms.
+
+Example search term:
+
+`Chobani Greek Yogurt`
+
+Example URLs:
+
+- Walmart: `https://www.walmart.com/search?q=Chobani%20Greek%20Yogurt&zip=53211`
+- Kroger: `https://www.kroger.com/search?query=Chobani%20Greek%20Yogurt`
+- ALDI: `https://www.aldi.us/results?q=Chobani%20Greek%20Yogurt`
+- Target: `https://www.target.com/s?searchTerm=Chobani%20Greek%20Yogurt&zip=53211`
+- DoorDash: `https://www.doordash.com/search/store/Chobani%20Greek%20Yogurt/`
+- Instacart: `https://www.instacart.com/store/s?k=Chobani%20Greek%20Yogurt`
+
+Treat these as initial URL patterns, not guaranteed permanent APIs. Validate and adapt them based on each provider's current website behavior.
+
+Avoid hardcoding search URLs throughout the application.
+
+Implement a provider adapter interface so new providers can be added without rewriting the entire system.
+
+## 5. Web Scraping Architecture
+
+I want to retrieve website content without relying on a physical browser whenever possible.
+
+Investigate and implement the most appropriate scraping approach.
+
+Preferred technologies:
+
+- Native HTTP requests using `fetch`
+- Cheerio for HTML parsing
+- Undici for HTTP requests
+- Playwright as a fallback for websites requiring JavaScript rendering
+- Selenium only if absolutely necessary
+
+**Important:** Prefer browserless HTTP-based scraping. Do not launch a browser for every request if the website can be retrieved through a normal HTTP request.
+
+Implement a scraping strategy that:
+
+1. Requests the provider's search URL.
+2. Retrieves the HTML response.
+3. Extracts useful page content.
+4. Identifies embedded JSON or structured product data when available.
+5. Removes irrelevant HTML, scripts, navigation, and other unnecessary content.
+6. Passes only relevant content to the extraction layer.
+
+Do not assume all six providers work the same way.
+
+Some providers may use server-rendered HTML, while others may rely heavily on JavaScript or private APIs. Build provider-specific scraping adapters.
+
+Respect provider terms of service, robots.txt where applicable, rate limits, and access restrictions. Do not bypass CAPTCHAs, authentication, anti-bot protections, or other access controls.
+
+If a provider cannot be scraped reliably, return a clear provider-level error instead of silently inventing results.
+
+## 6. AI-Powered Data Extraction
+
+After retrieving the HTML, send the relevant content to an LLM.
+
+Support both:
+
+- OpenAI API
+- Anthropic Claude API
+
+Make the model provider configurable through environment variables.
+
+The LLM's responsibility is to extract product information and return structured JSON.
+
+Do not ask the model to generate missing prices, product names, URLs, ratings, or other factual information.
+
+Only extract information that exists in the retrieved source content.
+
+Use Zod to validate the model response before returning it to the frontend.
+
+### Required normalized JSON structure
+
+All six providers must return data using the same schema:
+
+```json
+{
+  "searchQuery": "Chobani Greek Yogurt",
+  "zipCode": "53211",
+  "providers": [
+    {
+      "provider": "Walmart",
+      "status": "success",
+      "products": [
+        {
+          "name": "Chobani Plain Greek Yogurt",
+          "brand": "Chobani",
+          "description": "Plain nonfat Greek yogurt",
+          "price": 5.97,
+          "currency": "USD",
+          "size": "32 oz",
+          "unitPrice": 0.1866,
+          "unit": "oz",
+          "imageUrl": "https://example.com/product.jpg",
+          "productUrl": "https://example.com/product",
+          "availability": "available",
+          "rating": 4.7,
+          "reviewCount": 1200,
+          "storeName": "Walmart",
+          "sourceUrl": "https://example.com/search"
+        }
+      ],
+      "error": null,
+      "retrievedAt": "2026-12-19T12:00:00Z"
+    }
+  ]
+}
+```
+
+This is an example of the desired structure. Never use the example values as actual search results.
+
+### Important extraction requirements
+
+- Prices must be numeric.
+- Product sizes must be preserved.
+- Unit prices should be calculated consistently when enough information is available.
+- Normalize measurements where possible (oz, lb, fl oz, count, etc.).
+- Keep the original product name.
+- Preserve product URLs and image URLs.
+- Distinguish between unavailable products and failed provider requests.
+- Preserve the source provider.
+- Do not compare products with fundamentally different sizes without accounting for unit price.
+- If a field cannot be extracted, return `null`.
+- Never hallucinate missing information.
+
+The model should return JSON only, following the specified schema.
+
+Prefer structured output or JSON schema enforcement rather than relying on free-form model responses.
+
+## 7. Product Comparison and Matching
+
+An important part of the application is making sure we compare equivalent products.
+
+For example:
+
+- Chobani 32 oz Greek yogurt should be compared with similar sizes where possible.
+- Ground beef 93/7 should not be treated as equivalent to 80/20.
+- Ground beef sold by the pound should be normalized to a price per pound.
+- A 12-count egg carton should be compared using price per egg.
+
+Implement a product normalization and comparison layer.
+
+Calculate unit prices in application code rather than trusting the LLM to calculate them.
+
+Add the ability to identify:
+
+- Cheapest overall product
+- Cheapest equivalent product
+- Cheapest unit price
+- Best available deal
+
+Do not automatically declare a winner when products are not comparable.
+
+## 8. Backend API Design
+
+Create clean API endpoints using Next.js Route Handlers.
+
+Suggested endpoints:
+
+`POST /api/search`
+
+Starts a product search across all six providers.
+
+Example request:
+
+```json
+{
+  "query": "Chobani Greek Yogurt",
+  "zipCode": "53211"
+}
+```
+
+`GET /api/providers`
+
+Returns the configured providers and their availability.
+
+`GET /api/search/[searchId]`
+
+Retrieves the results of an existing search if asynchronous processing is implemented.
+
+The search process should run providers concurrently rather than sequentially.
+
+Use appropriate timeouts, retries, and error handling.
+
+A failure from one provider must not prevent results from the other five providers from being displayed.
+
+For longer-running searches, implement asynchronous processing with a job queue instead of keeping a single HTTP request open indefinitely.
+
+## 9. Frontend UI/UX
+
+Build a polished, modern grocery comparison interface.
+
+I will upload a screenshot reference showing the desired design.
+
+**IMPORTANT: Treat the uploaded screenshot as the primary visual reference.**
+
+Analyze its:
+
+- Layout
+- Spacing
+- Typography
+- Colors
+- Product cards
+- Navigation
+- Search interface
+- Comparison presentation
+- Responsive behavior
+
+Recreate the visual design as closely as reasonably possible while improving usability where necessary.
+
+Do not invent a completely different design before examining the screenshot.
+
+### Main application interface
+
+The interface should include:
+
+**Search section**
+- Prominent product search input.
+- Search button.
+- ZIP code selector.
+- Loading state while searching.
+
+**Provider comparison**
+- Clearly distinguish all six providers.
+- Display provider logos or recognizable branding.
+- Show how many products were found per provider.
+- Show provider-specific loading, success, empty, and error states.
+
+**Product cards**
+
+Each product card should display:
+
+- Product image
+- Product name
+- Brand
+- Package size
+- Price
+- Unit price
+- Availability
+- Store name
+- Link to the original product listing
+
+**Price comparison**
+
+Highlight:
+
+- Lowest price
+- Lowest price per unit
+- Best comparable deal
+
+Make it easy to visually compare equivalent products.
+
+The design should be clean and information-dense without feeling cluttered.
+
+### Responsive design
+
+The application must work well on:
+
+- Desktop
+- Tablets
+- Mobile devices
+
+On mobile, product comparison cards should stack vertically or use a horizontally scrollable layout where appropriate.
+
+## 10. Loading and Error States
+
+Searching six providers may take time.
+
+Build a good loading experience.
+
+For example:
+
+- Walmart: Searching...
+- Kroger: Searching...
+- ALDI: Found 4 products
+- Target: Searching...
+- DoorDash: Failed to retrieve results
+- Instacart: Found 3 products
+
+Update provider results progressively as they become available.
+
+Do not make users wait for all six providers before displaying results that are already available.
+
+Show clear messages when a provider cannot be reached or does not return matching products.
+
+## 11. Performance and Reliability
+
+Implement:
+
+- Concurrent provider requests
+- Request timeouts
+- Retry logic with backoff
+- Rate limiting
+- Caching for repeated searches
+- Search deduplication
+- Provider-level error handling
+- Structured logging
+- Input validation
+- Secure API key handling
+
+Do not expose API keys to the browser.
+
+Do not send entire HTML documents to an LLM if only a small portion contains product information.
+
+Use HTML extraction and token-efficient prompts to reduce model costs.
+
+Cache raw retrieval results and normalized results where appropriate, with configurable expiration times.
+
+## 12. Suggested Project Structure
+
+Use a modular structure similar to:
+
+```text
+src/
+  app/
+    api/
+      search/
+        route.ts
+      providers/
+        route.ts
+    page.tsx
+    layout.tsx
+
+  components/
+    search/
+      search-bar.tsx
+    providers/
+      provider-status.tsx
+    products/
+      product-card.tsx
+      product-grid.tsx
+    comparison/
+      comparison-summary.tsx
+
+  lib/
+    providers/
+      provider.interface.ts
+      provider-registry.ts
+      walmart.adapter.ts
+      kroger.adapter.ts
+      aldi.adapter.ts
+      target.adapter.ts
+      doordash.adapter.ts
+      instacart.adapter.ts
+
+    scraping/
+      http-client.ts
+      html-extractor.ts
+      browser-fallback.ts
+
+    ai/
+      extraction-provider.ts
+      openai-extractor.ts
+      anthropic-extractor.ts
+      extraction-schema.ts
+
+    comparison/
+      normalize-product.ts
+      calculate-unit-price.ts
+      match-products.ts
+
+    validation/
+      search-schema.ts
+
+  types/
+    product.ts
+    provider.ts
+
+  prisma/
+    schema.prisma
+```
+
+You can adjust this structure if there is a better architectural approach.
+
+## 13. Environment Variables
+
+Create an `.env.example` file.
+
+Include variables such as:
+
+```env
+DATABASE_URL=
+
+OPENAI_API_KEY=
+ANTHROPIC_API_KEY=
+
+AI_PROVIDER=openai
+AI_MODEL=
+
+DEFAULT_ZIP_CODE=53211
+
+CACHE_TTL_SECONDS=3600
+```
+
+Keep secrets server-side.
+
+## 14. Development Approach
+
+Build the application in phases.
+
+**Phase 1: Foundation**
+- Initialize the latest stable Next.js application.
+- Set up TypeScript, Tailwind, shadcn/ui, and Prisma.
+- Build the main UI using mock data.
+- Follow the screenshot reference I upload.
+
+**Phase 2: Provider integration**
+- Implement all six provider adapters.
+- Implement dynamic URL construction.
+- Test HTTP retrieval and HTML extraction individually.
+- Document which providers work without browser rendering.
+
+**Phase 3: AI extraction**
+- Integrate OpenAI and Anthropic.
+- Implement structured extraction.
+- Validate responses using Zod.
+- Normalize products and calculate unit prices.
+
+**Phase 4: Comparison experience**
+- Connect the frontend to the real search API.
+- Implement concurrent searches and progressive results.
+- Add comparison logic and error states.
+
+**Phase 5: Reliability**
+- Add caching, timeouts, retries, logging, and tests.
+- Test with real grocery searches.
+- Ensure provider failures do not break the overall experience.
+
+## 15. Important Engineering Instructions
+
+- Do not build everything in one giant component.
+- Use reusable components and clean abstractions.
+- Do not hardcode product results.
+- Do not use fake prices in production.
+- Do not assume that a search URL guarantees access to product data.
+- Do not assume all providers expose the same HTML structure.
+- Do not make the AI responsible for calculations that can be done deterministically.
+- Do not silently return fabricated results when scraping fails.
+- Clearly distinguish live results, cached results, and unavailable data.
+- Include tests for URL construction, extraction schemas, unit-price calculations, and product matching.
+- Make the code easy to extend with additional grocery providers later.
+
+Start by examining the uploaded screenshot, then establish the architecture and build the application incrementally.
+
+The final result should be a functional grocery price comparison application where a user can search for a product and compare real retrieved listings across six providers in one clean interface.

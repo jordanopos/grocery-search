@@ -1,0 +1,85 @@
+// Grocery price comparison — persistent storage.
+// Searches are processed asynchronously: one Search row per user search, one
+// ProviderResult row per provider, updated as each provider finishes.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum SearchStatus {
+  pending
+  running
+  completed
+}
+
+enum ProviderStatus {
+  pending
+  running
+  success // products were found
+  empty // provider answered, no matching products
+  error // provider could not be retrieved or parsed
+}
+
+enum ResultSource {
+  live
+  cache
+}
+
+model Search {
+  id              String           @id @default(cuid())
+  query           String
+  normalizedQuery String
+  zipCode         String
+  status          SearchStatus     @default(pending)
+  createdAt       DateTime         @default(now())
+  completedAt     DateTime?
+  providers       ProviderResult[]
+
+  @@index([normalizedQuery, zipCode, createdAt])
+}
+
+model ProviderResult {
+  id              String         @id @default(cuid())
+  searchId        String
+  search          Search         @relation(fields: [searchId], references: [id], onDelete: Cascade)
+  provider        String // provider id, e.g. "walmart"
+  normalizedQuery String
+  zipCode         String
+  status          ProviderStatus @default(pending)
+  source          ResultSource?
+  /// Normalized products (validated against ProductSchema before storage).
+  products        Json?
+  /// Machine-readable error code (e.g. "blocked", "robots_disallowed").
+  errorCode       String?
+  /// Human-readable error message shown in the UI.
+  error           String?
+  sourceUrl       String?
+  fetchMethod     String? // "http" | "browser" | "api"
+  extractionMethod String? // "ai:anthropic" | "ai:openai" | "api"
+  durationMs      Int?
+  retrievedAt     DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@unique([searchId, provider])
+  @@index([provider, normalizedQuery, zipCode, status, retrievedAt])
+}
+
+/// Cache of retrieved (already reduced) page content, keyed by URL.
+/// Full HTML documents are never stored, only the extracted relevant content.
+model RawPageCache {
+  key         String   @id // sha256 of provider + url
+  provider    String
+  url         String
+  content     String
+  fetchMethod String
+  fetchedAt   DateTime @default(now())
+  expiresAt   DateTime
+
+  @@index([expiresAt])
+}
